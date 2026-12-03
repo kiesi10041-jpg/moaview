@@ -105,6 +105,7 @@ async function openFile(item) {
   dispose(model);model = null;active = item;page = 0;currentSheet = 0;zoom = 1;fit = true;mode = config.defaultMode;
   resetControls();closeMenu();updateFileList();$('home').hidden = true;$('viewer').hidden = false;$('content').replaceChildren();
   const ext = extension(item.file.name);$('document-name').textContent = item.file.name;$('header-name').textContent = item.file.name;
+  $('font-picker').hidden = !hangul.has(ext);
   $('type-badge').className = `file-badge ${ext}`;$('type-badge').textContent = hangul.has(ext) ? '한글' : ext.toUpperCase();
   $('document-info').textContent = `${ext.toUpperCase()} 문서 · ${sizeLabel(item.file.size)}`;
   busy(hangul.has(ext) ? '한글 문서 엔진을 준비하는 중입니다…' : '문서를 여는 중입니다…');
@@ -200,7 +201,7 @@ async function render() {
         sheet.append(canvas);content.append(sheet);await pdfPage.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
       }
     } else if (current.type === 'hwp') {
-      notice('한글 문서의 글꼴·복잡한 표·도형은 원본과 다르게 보일 수 있습니다.');
+      notice('기기에 없는 글꼴은 대체됩니다. 원본 글꼴 파일이 있으면 ‘문서 글꼴 추가’에서 적용할 수 있습니다.');
       await tick();if (sequence !== renderSequence) return;
       pageText = hwpPageText(current.hwp, currentPage);
       if (currentMode === 'read') showReading(pageText || '이 페이지에 표시할 텍스트가 없습니다. 페이지 보기에서 확인해주세요.');
@@ -359,3 +360,35 @@ document.addEventListener('fullscreenchange', () => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && viewer.classList.contains('fullscreen-view')) exitFullscreenView();
 });
+
+const documentFonts = new Map();
+$('font-picker').onclick = () => $('document-font-input').click();
+$('document-font-input').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  const family = prompt('한글 문서에 표시된 글꼴 이름을 입력하세요. 예: 맑은 고딕', file.name.replace(/\.[^.]+$/, ''))?.trim();
+  if (!family) return;
+  if (file.size > 25 * 1048576) {
+    toast('글꼴 파일은 25MB까지 추가할 수 있습니다.');
+    return;
+  }
+  try {
+    const font = await new FontFace(family, await file.arrayBuffer()).load();
+    if (documentFonts.has(family)) document.fonts.delete(documentFonts.get(family));
+    document.fonts.add(font);
+    documentFonts.set(family, font);
+    const item = active;
+    if (item && hangul.has(extension(item.file.name))) {
+      const previousPage = page, previousMode = mode, previousZoom = zoom, previousFit = fit;
+      await openFile(item);
+      if (active === item && model?.type === 'hwp') {
+        mode = previousMode; zoom = previousZoom; fit = previousFit;
+        goToPage(previousPage);
+      }
+    }
+    toast(family + ' 글꼴을 이 세션에 추가했습니다.');
+  } catch {
+    toast('글꼴을 불러오지 못했습니다. TTF, OTF, WOFF, WOFF2 파일을 확인해주세요.');
+  }
+};
