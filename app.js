@@ -171,13 +171,21 @@ function syncControls() {
   $('zoom-in').disabled = mode === 'read';$('zoom-out').disabled = mode === 'read';$('fit-button').disabled = mode === 'read';
   $('page-number').value = page + 1;$('page-number').max = pages;$('page-total').textContent = `/ ${pages}`;
   $('prev-page').disabled = page <= 0;$('next-page').disabled = page >= pages - 1;
-  $('navigation-info').textContent = model.type === 'sheet' ? '100행씩 표시' : mode === 'read' ? '글자 크기는 보기 설정에서' : '화면 맞춤 · 확대 가능';
+  $('navigation-info').textContent = model.type === 'sheet' ? '100행씩 표시' : mode === 'read' ? '글자 크기는 보기 설정에서' : '좌우로 밀어 페이지 이동';
   $('search-toggle').disabled = model.type === 'image';
 }
 function availableWidth() {const css = getComputedStyle($('stage'));return Math.max(120,$('stage').clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));}
-function displayScale(width) {return Math.min(4, Math.max(.1, fit ? Math.min(1.35, availableWidth() / width) : zoom));}
+function displayScale(width, height) {
+  if (!fit) return zoom;
+  const stage = $('stage'), css = getComputedStyle(stage);
+  const availableHeight = stage.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+  const widthScale = availableWidth() / width;
+  const heightScale = matchMedia('(orientation: portrait)').matches && availableHeight > 0
+    ? availableHeight / height : Infinity;
+  return Math.min(1.35, widthScale, heightScale);
+}
 function makeSheet(width,height) {
-  const scale = displayScale(width), sheet = el('div','page-sheet');
+  const scale = displayScale(width, height), sheet = el('div','page-sheet');
   sheet.style.width = `${Math.round(width * scale)}px`;sheet.style.height = `${Math.round(height * scale)}px`;
   zoom = scale;$('zoom-label').textContent = `${Math.round(scale * 100)}%`;$('fit-button').textContent = fit ? '화면 맞춤' : '너비 맞춤';
   return {sheet,scale};
@@ -185,7 +193,7 @@ function makeSheet(width,height) {
 async function render() {
   if (!model) return;
   const sequence = ++renderSequence, current = model, currentPage = page, currentMode = mode;
-  syncControls();$('search-result').textContent = '';pageText = '';
+  syncControls();pageStage.classList.toggle('page-swipe', fit && mode === 'page' && ['pdf','hwp'].includes(current.type));$('search-result').textContent = '';pageText = '';
   const content = $('content'); content.className = '';content.style.width = 'max-content';content.replaceChildren();
   try {
     if (current.type === 'pdf') {
@@ -224,6 +232,15 @@ async function render() {
     else if (current.type === 'image') {notice('');const {sheet} = makeSheet(current.width,current.height);const image = new Image();image.alt = active.file.name;image.src = current.url;sheet.append(image);content.append(sheet);}
     if (sequence !== renderSequence) return;
     $('stage').scrollTop = 0;
+    if (fit && currentMode === 'page' && content.querySelector('.page-sheet')) {
+      const sheet = content.querySelector('.page-sheet');
+      const padding = getComputedStyle($('stage'));
+      const innerHeight = $('stage').clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+      if (sheet.offsetHeight > innerHeight && innerHeight > 0 && matchMedia('(orientation: portrait)').matches) {
+        sheet.style.width = (sheet.offsetWidth * innerHeight / sheet.offsetHeight) + 'px';
+        sheet.style.height = innerHeight + 'px';
+      }
+    }
     if (currentMode === 'read') {$('zoom-label').textContent = '글자';$('fit-button').textContent = '보기 설정';}
   } catch(error) {
     if (sequence !== renderSequence) return;console.error(error);
@@ -392,3 +409,24 @@ $('document-font-input').onchange = async event => {
     toast('글꼴을 불러오지 못했습니다. TTF, OTF, WOFF, WOFF2 파일을 확인해주세요.');
   }
 };
+
+const pageStage = $('stage');
+let pageSwipe = null;
+pageStage.addEventListener('touchstart', event => {
+  pageSwipe = null;
+  if (!model || !['pdf', 'hwp'].includes(model.type) || mode !== 'page' || !fit || pages < 2 || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  pageSwipe = {x: touch.clientX, y: touch.clientY};
+}, {passive: true});
+pageStage.addEventListener('touchcancel', () => { pageSwipe = null; });
+pageStage.addEventListener('touchend', event => {
+  if (!pageSwipe) return;
+  const start = pageSwipe;
+  pageSwipe = null;
+  const touch = event.changedTouches[0];
+  if (!touch || event.touches.length || !fit || mode !== 'page') return;
+  const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  const next = page + (dx < 0 ? 1 : -1);
+  if (next >= 0 && next < pages) goToPage(next);
+}, {passive: true});
