@@ -331,3 +331,31 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(console.warn);
   receiveSharedFiles();
 }
+
+const fullscreenButton = $('fullscreen-toggle');
+const viewer = $('viewer');
+function setFullscreenView(enabled) {
+  viewer.classList.toggle('fullscreen-view', enabled);
+  fullscreenButton.textContent = enabled ? '전체 화면 닫기' : '전체 화면';
+  fullscreenButton.setAttribute('aria-pressed', String(enabled));
+}
+async function exitFullscreenView() {
+  setFullscreenView(false);
+  if (document.fullscreenElement === viewer) await document.exitFullscreen();
+}
+fullscreenButton.addEventListener('click', async () => {
+  if (viewer.classList.contains('fullscreen-view')) {
+    await exitFullscreenView();
+    return;
+  }
+  setFullscreenView(true);
+  if (viewer.requestFullscreen) {
+    try { await viewer.requestFullscreen(); } catch { /* Keep the screen-filling layout. */ }
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) setFullscreenView(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && viewer.classList.contains('fullscreen-view')) exitFullscreenView();
+});
