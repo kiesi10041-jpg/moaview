@@ -13,3 +13,5 @@ body{color:var(--text);background:var(--bg)}body[data-theme=dark]{--accent:#77d0
 #viewer.fullscreen-view .toolbar{padding-top:max(8px,env(safe-area-inset-top))}
 #fullscreen-toggle{font-size:13px;white-space:nowrap;min-height:36px}
 @media(max-width:800px){#fullscreen-toggle{padding:7px 9px;font-size:12px}}
+
+.stage.page-swipe{touch-action:pan-y pinch-zoom}
