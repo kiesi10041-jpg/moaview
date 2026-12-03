@@ -7,3 +7,9 @@ body.layout-mobile .sidebar,body.layout-tablet .sidebar{position:fixed;left:0;wi
 
 .stage{scrollbar-gutter:stable}
 body{color:var(--text);background:var(--bg)}body[data-theme=dark]{--accent:#77d0bd}body[data-theme=dark] .primary{background:#137c70;border-color:#137c70;color:white}body[data-theme=dark] .reading{background:var(--panel);color:var(--text)}body[data-theme=dark] .sheet-card{background:var(--panel);color:var(--text)}
+
+#viewer.fullscreen-view{position:fixed;inset:0;z-index:50;height:100dvh;background:var(--panel)}
+#viewer.fullscreen-view .document-heading{display:none}
+#viewer.fullscreen-view .toolbar{padding-top:max(8px,env(safe-area-inset-top))}
+#fullscreen-toggle{font-size:13px;white-space:nowrap;min-height:36px}
+@media(max-width:800px){#fullscreen-toggle{padding:7px 9px;font-size:12px}}
